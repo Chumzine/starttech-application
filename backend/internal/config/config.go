@@ -15,6 +15,7 @@ type Config struct {
 	JWTExpirationHours int      `mapstructure:"JWT_EXPIRATION_HOURS"`
 	EnableCache        bool     `mapstructure:"ENABLE_CACHE"`
 	RedisAddr          string   `mapstructure:"REDIS_ADDR"`
+	RedisHost          string   `mapstructure:"REDIS_HOST"`
 	RedisPassword      string   `mapstructure:"REDIS_PASSWORD"`
 	LogLevel           string   `mapstructure:"LOG_LEVEL"`
 	LogFormat          string   `mapstructure:"LOG_FORMAT"`
@@ -51,12 +52,16 @@ func LoadConfig(path string) (config Config, err error) {
 		return
 	}
 
-	// Manually handle comma-separated strings for slices if viper didn't split them
+	// Support REDIS_HOST while retaining REDIS_ADDR compatibility.
+	if redisHost := viper.GetString("REDIS_HOST"); redisHost != "" {
+		config.RedisAddr = redisHost
+	}
+
+	// Manually handle comma-separated strings for slices.
 	if allowedOrigins := viper.GetString("ALLOWED_ORIGINS"); allowedOrigins != "" {
 		parts := strings.Split(allowedOrigins, ",")
 		var cleaned []string
 		for _, p := range parts {
-			// Trim spaces and quotes
 			trimmed := strings.TrimSpace(p)
 			trimmed = strings.Trim(trimmed, "\"'")
 			if trimmed != "" {
@@ -70,7 +75,6 @@ func LoadConfig(path string) (config Config, err error) {
 		parts := strings.Split(cookieDomains, ",")
 		var cleaned []string
 		for _, p := range parts {
-			// Trim spaces and quotes
 			trimmed := strings.TrimSpace(p)
 			trimmed = strings.Trim(trimmed, "\"'")
 			if trimmed != "" {

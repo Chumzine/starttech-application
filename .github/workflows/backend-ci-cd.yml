@@ -1,0 +1,148 @@
+name: Backend CI/CD
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - "k8s/**"
+      - ".github/workflows/backend-ci-cd.yml"
+
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - "k8s/**"
+      - ".github/workflows/backend-ci-cd.yml"
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  test-and-scan:
+    name: Test and Scan Backend
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Set up Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: "1.25.1"
+          cache-dependency-path: backend/go.sum
+
+      - name: Run backend tests
+        working-directory: backend
+        run: go test ./...
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -t starttech-backend-api:${{ github.sha }} \
+            ./backend
+
+      - name: Scan Docker image for vulnerabilities
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: starttech-backend-api:${{ github.sha }}
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: HIGH,CRITICAL
+
+  deploy:
+    name: Push Image and Deploy to EKS
+    runs-on: ubuntu-latest
+    needs: test-and-scan
+
+    if: >-
+      github.event_name != 'pull_request' &&
+      github.ref == 'refs/heads/main' &&
+      vars.ENABLE_DEPLOYMENT == 'true'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+      
+      - name: Validate deployment secrets
+        env:
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+          JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
+        run: |
+          if [ -z "$MONGO_URI" ]; then
+            echo "MONGO_URI GitHub secret is missing."
+            exit 1
+          fi
+
+          if [ -z "$JWT_SECRET_KEY" ]; then
+            echo "JWT_SECRET_KEY GitHub secret is missing."
+            exit 1
+          fi
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+          aws-region: eu-north-1
+
+      - name: Log in to Amazon ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push backend image
+        env:
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build \
+            -t "$ECR_REGISTRY/starttech-backend-api:$IMAGE_TAG" \
+            ./backend
+
+          docker push "$ECR_REGISTRY/starttech-backend-api:$IMAGE_TAG"
+
+      - name: Configure kubectl
+        run: |
+          aws eks update-kubeconfig \
+            --region eu-north-1 \
+            --name starttech-cluster
+
+      - name: Create namespace
+        run: kubectl apply -f k8s/namespace.yaml
+
+      - name: Apply backend configuration
+        run: kubectl apply -f k8s/configmap.yaml
+
+      - name: Create backend secrets
+        env:
+          MONGO_URI: ${{ secrets.MONGO_URI }}
+          JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
+        run: |
+          kubectl create secret generic backend-secrets \
+            --namespace starttech \
+            --from-literal=MONGO_URI="$MONGO_URI" \
+            --from-literal=JWT_SECRET_KEY="$JWT_SECRET_KEY" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply Kubernetes service and deployment
+        run: |
+          kubectl apply -f k8s/service.yaml
+          kubectl apply -f k8s/deployment.yaml
+
+      - name: Update backend image
+        run: |
+          kubectl set image deployment/backend-api \
+            backend-api=${{ steps.ecr-login.outputs.registry }}/starttech-backend-api:${{ github.sha }} \
+            --namespace starttech
+
+      - name: Wait for deployment
+        run: |
+          kubectl rollout status deployment/backend-api \
+            --namespace starttech \
+            --timeout=180s
