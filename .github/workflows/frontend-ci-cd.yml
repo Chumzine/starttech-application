@@ -53,21 +53,47 @@ jobs:
       - name: Build frontend
         run: npm run build
 
+      - name: Validate deployment configuration
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.ENABLE_DEPLOYMENT == 'true'
+        env:
+          FRONTEND_BUCKET_NAME: ${{ vars.FRONTEND_BUCKET_NAME }}
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
+          AWS_ROLE_TO_ASSUME: ${{ secrets.AWS_ROLE_TO_ASSUME }}
+        run: |
+          test -n "$FRONTEND_BUCKET_NAME" || {
+            echo "FRONTEND_BUCKET_NAME is not configured."
+            exit 1
+          }
+
+          test -n "$CLOUDFRONT_DISTRIBUTION_ID" || {
+            echo "CLOUDFRONT_DISTRIBUTION_ID is not configured."
+            exit 1
+          }
+
+          test -n "$AWS_ROLE_TO_ASSUME" || {
+            echo "AWS_ROLE_TO_ASSUME is not configured."
+            exit 1
+          }
+
       - name: Configure AWS credentials
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.ENABLE_DEPLOYMENT == 'true'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_ROLE_TO_ASSUME }}
           aws-region: eu-north-1
 
       - name: Deploy to S3
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.ENABLE_DEPLOYMENT == 'true'
+        env:
+          FRONTEND_BUCKET_NAME: ${{ vars.FRONTEND_BUCKET_NAME }}
         run: |
-          aws s3 sync dist/ s3://${{ vars.FRONTEND_BUCKET_NAME }}/ --delete
+          aws s3 sync dist/ "s3://${FRONTEND_BUCKET_NAME}/" --delete
 
       - name: Invalidate CloudFront cache
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.ENABLE_DEPLOYMENT == 'true'
+        env:
+          CLOUDFRONT_DISTRIBUTION_ID: ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }}
         run: |
           aws cloudfront create-invalidation \
-            --distribution-id ${{ vars.CLOUDFRONT_DISTRIBUTION_ID }} \
+            --distribution-id "$CLOUDFRONT_DISTRIBUTION_ID" \
             --paths "/*"
