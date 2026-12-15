@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27.5-alpine3.25 AS builder
 
 WORKDIR /app
 
@@ -11,11 +11,13 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -o /app/server ./cmd/api
 
 # Runtime stage
-FROM alpine:3.22
+FROM alpine:3.25
 
 WORKDIR /app
 
-RUN apk --no-cache add ca-certificates
+RUN apk update && apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates \
+    && rm -rf /var/cache/apk/*
 
 COPY --from=builder /app/server ./server
 
