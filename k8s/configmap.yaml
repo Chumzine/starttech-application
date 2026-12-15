@@ -6,3 +6,4 @@ metadata:
 data:
   REDIS_HOST: "redis"
   ENABLE_CACHE: "false"
+  REDIS_TLS_ENABLED: "true"

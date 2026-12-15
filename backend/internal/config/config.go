@@ -17,6 +17,7 @@ type Config struct {
 	RedisAddr          string   `mapstructure:"REDIS_ADDR"`
 	RedisHost          string   `mapstructure:"REDIS_HOST"`
 	RedisPassword      string   `mapstructure:"REDIS_PASSWORD"`
+	RedisTLSEnabled    bool     `mapstructure:"REDIS_TLS_ENABLED"`
 	LogLevel           string   `mapstructure:"LOG_LEVEL"`
 	LogFormat          string   `mapstructure:"LOG_FORMAT"`
 	CookieDomains      []string `mapstructure:"COOKIE_DOMAINS"`
@@ -39,6 +40,7 @@ func LoadConfig(path string) (config Config, err error) {
 	viper.SetDefault("COOKIE_DOMAINS", []string{"localhost"})
 	viper.SetDefault("SECURE_COOKIE", false)
 	viper.SetDefault("ALLOWED_ORIGINS", []string{"http://localhost:5173"})
+	viper.SetDefault("REDIS_TLS_ENABLED", false)
 
 	err = viper.ReadInConfig()
 	if err != nil {

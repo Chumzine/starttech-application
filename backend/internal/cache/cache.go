@@ -2,13 +2,13 @@ package cache
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"log"
-	// "strconv"
 	"time"
 
-	"github.com/redis/go-redis/v9"
 	"github.com/Innocent9712/much-to-do/Server/MuchToDo/internal/config"
+	"github.com/redis/go-redis/v9"
 )
 
 // Cache defines the interface for a caching service.
@@ -35,11 +35,20 @@ func NewCacheService(cfg config.Config) Cache {
 	}
 
 	log.Println("Caching is enabled. Connecting to Redis...")
-	rdb := redis.NewClient(&redis.Options{
+
+	redisOptions := &redis.Options{
 		Addr:     cfg.RedisAddr,
 		Password: cfg.RedisPassword,
-		DB:       0, // use default DB
-	})
+		DB:       0,
+	}
+
+	if cfg.RedisTLSEnabled {
+		redisOptions.TLSConfig = &tls.Config{
+			MinVersion: tls.VersionTLS12,
+		}
+	}
+
+	rdb := redis.NewClient(redisOptions)
 
 	// Ping Redis to check the connection
 	if err := rdb.Ping(context.Background()).Err(); err != nil {
@@ -122,4 +131,3 @@ func (n *NoOpCache) Delete(ctx context.Context, key string) error {
 func (n *NoOpCache) Ping(ctx context.Context) error {
 	return nil
 }
-

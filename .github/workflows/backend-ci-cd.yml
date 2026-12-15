@@ -113,9 +113,6 @@ jobs:
             --region eu-north-1 \
             --name starttech-cluster
 
-      - name: Create namespace
-        run: kubectl apply -f k8s/namespace.yaml
-
       - name: Apply backend configuration
         run: kubectl apply -f k8s/configmap.yaml
 
@@ -130,16 +127,25 @@ jobs:
             --from-literal=JWT_SECRET_KEY="$JWT_SECRET_KEY" \
             --dry-run=client -o yaml | kubectl apply -f -
 
+      - name: Update backend image in Kubernetes manifest
+        env:
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          sed -i -E "s|^([[:space:]]*image: ).*|\1${ECR_REGISTRY}/starttech-backend-api:${IMAGE_TAG}|" k8s/deployment.yaml
+
+          if ! grep -Fq "image: ${ECR_REGISTRY}/starttech-backend-api:${IMAGE_TAG}" k8s/deployment.yaml; then
+            echo "Backend image was not updated correctly."
+            exit 1
+          fi
+
+          echo "Updated Kubernetes deployment manifest:"
+          grep "image:" k8s/deployment.yaml
+
       - name: Apply Kubernetes service and deployment
         run: |
           kubectl apply -f k8s/service.yaml
           kubectl apply -f k8s/deployment.yaml
-
-      - name: Update backend image
-        run: |
-          kubectl set image deployment/backend-api \
-            backend-api=${{ steps.ecr-login.outputs.registry }}/starttech-backend-api:${{ github.sha }} \
-            --namespace starttech
 
       - name: Wait for deployment
         run: |

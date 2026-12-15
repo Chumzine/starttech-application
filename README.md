@@ -311,6 +311,7 @@ The backend reads configuration from environment variables or a local `.env` fil
 | `REDIS_PASSWORD` | Redis authentication password |
 | `LOG_LEVEL` | Logging verbosity |
 | `LOG_FORMAT` | `json` or `text` logging format |
+| `REDIS_TLS_ENABLED` | Enables TLS for Redis connections when set to `true` |
 
 Redis caching is disabled by default. When enabled, configure a reachable Redis endpoint. The `REDIS_HOST` value should include the port, for example `redis.example.internal:6379`.
 
@@ -400,9 +401,9 @@ The backend workflow:
 5. Scans the image for HIGH and CRITICAL vulnerabilities using Trivy.
 6. Pushes the image to Amazon ECR.
 7. Configures Kubernetes access to the EKS cluster.
-8. Applies the Kubernetes namespace, ConfigMap, Secret, Service and Deployment.
-9. Updates the Deployment to use the image tagged with the Git commit SHA.
-10. Waits for the rollout to complete.
+8. Applies the Kubernetes ConfigMap, Secret, Service and Deployment.
+9. Updates the image reference in `k8s/deployment.yaml` to use the SHA-tagged ECR image.
+10. Applies the updated manifest and waits for the Deployment rollout to complete.
 
 Backend deployment is gated by the GitHub repository variable `ENABLE_DEPLOYMENT` being set to `true`.
 
@@ -456,7 +457,7 @@ The `scripts/` directory contains helper scripts:
 | `health-check.sh` | Checks a configured backend health URL |
 | `rollback.sh` | Rolls back the Kubernetes backend Deployment |
 
-These scripts require the relevant AWS credentials, environment variables and/or Kubernetes access. They should only be run after the corresponding infrastructure has been provisioned.
+These scripts require the relevant AWS credentials, environment variables and/or Kubernetes access. They should only be run after the corresponding infrastructure has been provisioned. The deployment script assumes that the `starttech` namespace and the `backend-secrets` Kubernetes Secret have already been created. These must be provisioned before running the script.
 
 ## Security
 
