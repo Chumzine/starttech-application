@@ -2,7 +2,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: backend-config
-  namespace: starttech
+  namespace: default
 data:
   REDIS_HOST: "redis"
   ENABLE_CACHE: "false"

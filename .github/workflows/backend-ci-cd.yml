@@ -113,16 +113,13 @@ jobs:
             --region eu-north-1 \
             --name starttech-cluster
 
-      - name: Apply backend configuration
-        run: kubectl apply -f k8s/configmap.yaml
-
       - name: Create backend secrets
         env:
           MONGO_URI: ${{ secrets.MONGO_URI }}
           JWT_SECRET_KEY: ${{ secrets.JWT_SECRET_KEY }}
         run: |
           kubectl create secret generic backend-secrets \
-            --namespace starttech \
+            --namespace default \
             --from-literal=MONGO_URI="$MONGO_URI" \
             --from-literal=JWT_SECRET_KEY="$JWT_SECRET_KEY" \
             --dry-run=client -o yaml | kubectl apply -f -
@@ -142,13 +139,11 @@ jobs:
           echo "Updated Kubernetes deployment manifest:"
           grep "image:" k8s/deployment.yaml
 
-      - name: Apply Kubernetes service and deployment
-        run: |
-          kubectl apply -f k8s/service.yaml
-          kubectl apply -f k8s/deployment.yaml
+      - name: Apply Kubernetes manifests
+        run: kubectl apply -f k8s/
 
       - name: Wait for deployment
         run: |
           kubectl rollout status deployment/backend-api \
-            --namespace starttech \
+            --namespace default \
             --timeout=180s
