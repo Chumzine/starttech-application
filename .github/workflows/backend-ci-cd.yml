@@ -144,6 +144,12 @@ jobs:
             --from-literal=JWT_SECRET_KEY="$JWT_SECRET_KEY" \
             --dry-run=client -o yaml | kubectl apply -f -
 
+      - name: Inspect MONGO_URI (after create)
+        run: |
+          v=$(kubectl get secret backend-secrets -n default -o jsonpath='{.data.MONGO_URI}' | base64 -d)
+          echo "length: ${#v}"
+          echo "first 12 chars: $(printf '%s' "$v" | cut -c1-12 | cat -A)"
+
       - name: Update backend image in Kubernetes manifest
         env:
           IMAGE_URI: ${{ steps.build-image.outputs.image_uri }}
@@ -161,6 +167,13 @@ jobs:
       - name: Apply Kubernetes manifests
         run: kubectl apply -f k8s/
 
+      - name: Inspect MONGO_URI (after apply)
+        if: always() && steps.configure-kubectl.outcome == 'success'
+        run: |
+          v=$(kubectl get secret backend-secrets -n default -o jsonpath='{.data.MONGO_URI}' | base64 -d)
+          echo "length: ${#v}"
+          echo "first 12 chars: $(printf '%s' "$v" | cut -c1-12 | cat -A)"
+
       - name: Diagnose backend pods
         if: always() && steps.configure-kubectl.outcome == 'success'
         run: |
@@ -175,6 +188,9 @@ jobs:
             echo "===== Current logs: $pod ====="
             kubectl logs "$pod" -n default --tail=100 || true
           done
+
+      - name: Restart backend to pick up secrets
+        run: kubectl rollout restart deployment/backend-api -n default
 
       - name: Wait for deployment
         run: |
