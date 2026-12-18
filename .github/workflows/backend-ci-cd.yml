@@ -97,17 +97,27 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Build and push backend image
+        id: build-image
         env:
           ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build \
-            -t "$ECR_REGISTRY/starttech-backend-api:$IMAGE_TAG" \
-            ./backend
+          IMAGE_URI="$ECR_REGISTRY/starttech-backend-api:$IMAGE_TAG"
 
-          docker push "$ECR_REGISTRY/starttech-backend-api:$IMAGE_TAG"
+          if aws ecr describe-images \
+            --repository-name starttech-backend-api \
+            --image-ids imageTag="$IMAGE_TAG" \
+            --region eu-north-1 >/dev/null 2>&1; then
+            echo "Image already exists. Reusing $IMAGE_URI"
+          else
+            docker build -t "$IMAGE_URI" ./backend
+            docker push "$IMAGE_URI"
+          fi
+
+          echo "image_uri=$IMAGE_URI" >> "$GITHUB_OUTPUT"
 
       - name: Configure kubectl
+        id: configure-kubectl
         run: |
           aws eks update-kubeconfig \
             --region eu-north-1 \
@@ -126,12 +136,11 @@ jobs:
 
       - name: Update backend image in Kubernetes manifest
         env:
-          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
-          IMAGE_TAG: ${{ github.sha }}
+          IMAGE_URI: ${{ steps.build-image.outputs.image_uri }}
         run: |
-          sed -i -E "s|^([[:space:]]*image: ).*|\1${ECR_REGISTRY}/starttech-backend-api:${IMAGE_TAG}|" k8s/deployment.yaml
+          sed -i -E "s|^([[:space:]]*image: ).*|\1${IMAGE_URI}|" k8s/deployment.yaml
 
-          if ! grep -Fq "image: ${ECR_REGISTRY}/starttech-backend-api:${IMAGE_TAG}" k8s/deployment.yaml; then
+          if ! grep -Fq "image: ${IMAGE_URI}" k8s/deployment.yaml; then
             echo "Backend image was not updated correctly."
             exit 1
           fi
@@ -143,7 +152,7 @@ jobs:
         run: kubectl apply -f k8s/
 
       - name: Diagnose backend pods
-        if: always()
+        if: always() && steps.configure-kubectl.outcome == 'success'
         run: |
           kubectl get pods -n default -o wide
           kubectl describe deployment backend-api -n default
