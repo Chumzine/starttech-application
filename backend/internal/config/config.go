@@ -41,6 +41,22 @@ func LoadConfig(path string) (config Config, err error) {
 	viper.SetDefault("SECURE_COOKIE", false)
 	viper.SetDefault("ALLOWED_ORIGINS", []string{"http://localhost:5173"})
 	viper.SetDefault("REDIS_TLS_ENABLED", false)
+	viper.SetDefault("DB_NAME", "much_todo_db")
+	viper.SetDefault("LOG_LEVEL", "INFO")
+	viper.SetDefault("LOG_FORMAT", "json")
+
+	// Register keys that have no default so Unmarshal picks them up
+	// from the environment when no .env file is present.
+	for _, key := range []string{
+		"MONGO_URI",
+		"JWT_SECRET_KEY",
+		"REDIS_HOST",
+		"REDIS_ADDR",
+	} {
+		if err = viper.BindEnv(key); err != nil {
+			return
+		}
+	}
 
 	err = viper.ReadInConfig()
 	if err != nil {
