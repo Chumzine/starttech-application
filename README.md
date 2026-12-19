@@ -346,7 +346,7 @@ Kubernetes manifests are stored in `k8s/`.
 
 | Manifest | Purpose |
 |---|---|
-| `namespace.yaml` | Creates the `starttech` namespace |
+| No namespace manifest | The backend deployment uses the existing `default` namespace. |
 | `deployment.yaml` | Runs two backend replicas |
 | `service.yaml` | Exposes the API through NodePort `30080` |
 | `configmap.yaml` | Supplies non-sensitive backend configuration |
@@ -431,20 +431,24 @@ The AWS IAM role must trust the application's GitHub OIDC identity and have the 
 
 Do not store AWS access keys in GitHub Actions secrets. Use OIDC authentication.
 
-## Deployment Prerequisites
+## Deployment Configuration
 
-Before enabling the deployment jobs:
+The application deployment depends on the AWS infrastructure provisioned in the companion `starttech-infra` repository.
 
-1. Provision the AWS infrastructure using the `starttech-infra` repository.
+For initial setup or redeployment, ensure the following prerequisites are met:
+
+1. Provision the required AWS infrastructure using the `starttech-infra` repository.
 2. Confirm that the EKS cluster, managed node group, ECR repository, frontend S3 bucket, ALB and CloudFront distribution are available.
 3. Configure the required EKS access for the GitHub Actions IAM role.
-4. Configure the GitHub repository secrets and variables.
-5. Provide a reachable MongoDB service and valid `MONGO_URI`.
-6. Provide a strong `JWT_SECRET_KEY`.
-7. Confirm that the backend image can be built, scanned and pushed to ECR.
-8. Enable deployment only after the prerequisites have been verified.
+4. Configure the required GitHub repository secrets and variables.
+5. Provide a reachable MongoDB service and configure a valid `MONGO_URI`.
+6. Configure a strong `JWT_SECRET_KEY`.
+7. Verify that the backend image can be built, scanned and pushed to ECR.
+8. Set the `ENABLE_DEPLOYMENT` repository variable to `true` when backend deployment is ready to proceed.
 
-The infrastructure repository currently does not provision MongoDB. A reachable MongoDB instance must therefore be supplied separately.
+The infrastructure repository does not provision MongoDB. A reachable MongoDB instance must therefore be supplied separately.
+
+These prerequisites must be satisfied before the corresponding deployment workflows are run.
 
 ## Deployment and Operations Scripts
 
@@ -457,7 +461,7 @@ The `scripts/` directory contains helper scripts:
 | `health-check.sh` | Checks a configured backend health URL |
 | `rollback.sh` | Rolls back the Kubernetes backend Deployment |
 
-These scripts require the relevant AWS credentials, environment variables and/or Kubernetes access. They should only be run after the corresponding infrastructure has been provisioned. The deployment script assumes that the `starttech` namespace and the `backend-secrets` Kubernetes Secret have already been created. These must be provisioned before running the script.
+These scripts require the relevant AWS credentials, environment variables and/or Kubernetes access. The deployment script should only be run after the corresponding AWS infrastructure has been provisioned. It assumes that the `default` Kubernetes namespace and the `backend-secrets` Kubernetes Secret have already been created. These prerequisites must be in place before running the script.
 
 ## Security
 
@@ -478,6 +482,18 @@ The Terraform infrastructure, networking, EKS, ECR, S3, ElastiCache, ALB and Clo
 
 ## Project Status
 
-The application source, Dockerfile, Kubernetes manifests, deployment scripts and GitHub Actions workflows are committed to the repository.
+The StartTech application has been successfully deployed to AWS using GitHub Actions.
 
-The AWS infrastructure has not yet been deployed. The cloud deployment workflows must remain disabled until the infrastructure, database connectivity, GitHub configuration and EKS authorization prerequisites are ready.
+The backend is containerised and deployed to Amazon EKS, with images stored in Amazon ECR. The frontend is built and hosted in a private Amazon S3 bucket and delivered through Amazon CloudFront.
+
+The following deployment milestones have been completed:
+
+- Backend CI/CD workflow executed successfully.
+- Frontend CI/CD workflow executed successfully.
+- Backend authentication tested successfully.
+- Frontend accessible through the CloudFront distribution.
+- MongoDB connectivity verified through successful authentication.
+
+Initial application testing is complete. Further functional testing of task-management operations remains ongoing.
+
+The application uses the AWS infrastructure provisioned in the companion `starttech-infra` repository.
